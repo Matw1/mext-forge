@@ -1,7 +1,7 @@
 {
-  "name": "MEXT Forge",
+  "name": "MEXT ENGLISH",
   "id": "/mext-forge/",
-  "short_name": "Forge",
+  "short_name": "MEXT ENGLISH",
   "description": "Micro-drills de inglés para el examen MEXT: errores, estructuras y puntos ciegos.",
   "lang": "es",
   "start_url": "./index.html",
