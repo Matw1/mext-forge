@@ -1280,7 +1280,14 @@ const viejoCls=n=>n?" viejo":"",viejoTxt=(n,pre="")=>n?` <span class="hace">· $
 /* Dominio de la fase = temas en 100% ÷ temas de la fase en «🗺️ Temas» (la misma cuenta del instructor).
    El criterio sigue siendo suyo: él decide cuándo un tema llega a 100; la app solo suma.
    Sin lista de temas para esa fase, se usa el «Dominio %» de la sesión (como antes). */
-function faseActual(){
+// Si todos los temas de esa fase ya están en 100 % y la fase siguiente tiene temas cargados, se pasa sola a la siguiente
+// (aunque la última sesión todavía diga la fase anterior).
+function faseAvanza(f,ts,pct){if(!f)return f;const num=x=>+(String(x).match(/\d+/)||[0])[0];
+  for(let i=0;i<5;i++){const de=ts.filter(t=>t.fase===f);if(!de.length||de.some(t=>pct(t)!==100))break;
+    const sig=[...new Set(ts.map(t=>t.fase))].filter(x=>num(x)>num(f)).sort((a,b)=>num(a)-num(b))[0];if(!sig)break;f=sig}
+  return f}
+function faseActual(){return faseAvanza(faseSesion(),T.temas||[],t=>temaPct(t))}
+function faseSesion(){
   for(const d of porFecha([...new Set([...Object.keys(T.ses),...T.list.map(x=>x.k)])])){const p=sesProps(d);if(p&&p.fase)return "Fase "+p.fase}
   const ts=T.temas||[];return [...new Set(ts.map(t=>t.fase))].find(f=>ts.some(t=>t.fase===f&&temaPct(t)!==100))||null;
 }
@@ -1296,7 +1303,7 @@ function instructorPills(){
   if(df){const n=hace(df.fecha);h+=`<span class="pill${viejoCls(n)}" style="color:var(--accent)" title="Temas en 100% ÷ temas de la fase (🗺️ Temas). Los % de cada tema los pone el instructor · actualizado ${fechaCorta(df.fecha)}">📈 ${esc(df.fase)}: ${String(df.pct).replace(".",",")}% · ${df.dom}/${df.n} temas${viejoTxt(n)}</span>`}
   else if(dom){const n=hace(sDate(dom.d));h+=`<span class="pill${viejoCls(n)}" style="color:var(--accent)" title="Lo estima el instructor; no lo calcula la app">📈 Dominio Fase ${dom.fase}: ${dom.pct}% · instructor, ${fechaCorta(sDate(dom.d))}${viejoTxt(n)}</span>`}
   // Dominio del tema actual: en 100 queda superado; el instructor decide cuándo pasar al siguiente
-  if(tem){const n=hace(sDate(tem.d));h+=tem.pct>=100?`<span class="pill${viejoCls(n)}" style="color:var(--inf)" title="El instructor lo dio por superado">✅ ${esc(tem.tema)}: superado · instructor, ${fechaCorta(sDate(tem.d))}${viejoTxt(n)}</span>`
+  if(tem&&faseActual()===faseSesion()){const n=hace(sDate(tem.d));h+=tem.pct>=100?`<span class="pill${viejoCls(n)}" style="color:var(--inf)" title="El instructor lo dio por superado">✅ ${esc(tem.tema)}: superado · instructor, ${fechaCorta(sDate(tem.d))}${viejoTxt(n)}</span>`
     :`<span class="pill${viejoCls(n)}" style="color:var(--inf)" title="Lo estima el instructor; no lo calcula la app">🎯 ${esc(tem.tema)}: ${tem.pct}% · instructor, ${fechaCorta(sDate(tem.d))}${viejoTxt(n)}</span>`}
   if(hrs){const dias=Math.max(1,daysTo(EXAM)),min=Math.max(0,Math.round((hrs.meta-hrs.acc)*60/dias)),n=hace(sDate(hrs.d));
     h+=`<span class="pill${viejoCls(n)}" title="(meta ${hrs.meta} h − ${hrs.acc} h acumuladas) ÷ ${dias} días hasta el 15 jun 2027 · datos del instructor, ${fechaCorta(sDate(hrs.d))}">⏱ Debes estudiar ${Math.floor(min/60)} h ${min%60} min/día${viejoTxt(n,"horas de ")}</span>`}
