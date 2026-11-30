@@ -470,12 +470,13 @@ body,body::before{background-image:none}
 body.flujo #app{max-width:680px}
 .flujo-prog{position:fixed;top:0;left:0;right:0;height:3px;z-index:60;background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .flujo-prog i{display:block;height:100%;width:calc(var(--p) * 100%);background:var(--accent);border-radius:0 3px 3px 0;transition:width .5s cubic-bezier(.2,.8,.2,1)}
-body.flujo #etoc{opacity:.3;transition:opacity .25s}body.flujo #etoc:hover,body.flujo #etoc:focus-within{opacity:1}
+body.flujo #etoc{opacity:.3;transition:opacity .25s}body.flujo #etoc:hover,body.flujo #etoc:focus-within{opacity:1}body.flujo #etoc .toc-p{display:none}
 @media (prefers-reduced-motion:reduce){.flujo-prog i{transition:none}}
 body.flujo .tk-item{padding:14px 10px;margin:0 -10px;border-radius:14px;font-size:1.04rem;line-height:1.7;transition:background-color .25s,opacity .25s,box-shadow .25s}
 body.flujo .tk-item:focus-within{background:color-mix(in srgb,var(--accent) 7%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 28%,transparent)}
 body.flujo .tk-act:has(.tk-item:focus-within) .tk-item:not(:focus-within){opacity:.5}
 body.flujo .tk-in{font-size:1.05rem;line-height:1.6}
+.tk-item:focus{outline:none}
 /* ===== Fondo propio (imagen de este dispositivo; la paleta sale de la imagen) ===== */
 #fondo{position:fixed;top:0;left:0;width:100%;height:100vh;height:100lvh;z-index:-1;background:var(--bg) center/cover no-repeat;pointer-events:none;animation:aFade .6s both}
 #fondo::after{content:"";position:absolute;inset:0;background:var(--bg);opacity:var(--fvel,.35);transition:opacity .2s}
@@ -2377,7 +2378,7 @@ function diasChips(attr,activo){const ds=matDias();if(!ds.length)return"";
 function itemHtml(d,a,b,locked,V){
   const id=b.id,A=tAns(d,id);
   if(a.ty==="out"){const o=tOut(d,id);
-    return `<div class="tk-item ${A.d?"doubt":""}" data-item="${id}" data-act-key="${a.key}"><label class="tk-check"><input type="checkbox" data-tk="outdone" data-v="${id}" ${o.done?"checked":""} ${locked?"disabled":""}> <span>${rtHtml(b.r)}</span></label>
+    return `<div class="tk-item ${A.d?"doubt":""}" tabindex="-1" data-item="${id}" data-act-key="${a.key}"><label class="tk-check"><input type="checkbox" data-tk="outdone" data-v="${id}" ${o.done?"checked":""} ${locked?"disabled":""}> <span>${rtHtml(b.r)}</span></label>
       <div class="tk-meta" style="margin-left:32px"><button class="tk-doubt ${A.d?"on":""}" data-tk="doubt" data-v="${id}" ${locked?"disabled":""}>❓ Tengo duda</button></div>
       <textarea class="tk-note" rows="2" data-tk="note" data-v="${id}" placeholder="Nota para el instructor (en español)" ${locked?"readonly":""}>${esc(A.nt)}</textarea></div>`}
   const L=letterOpts(a,b,A);if(L&&L.skip)return"";
@@ -2389,7 +2390,7 @@ function itemHtml(d,a,b,locked,V){
   const partes=!locked&&!opts&&a.ty!=="audio"?rtPlain(r).split(/_{3,}/):null;
   if(partes&&partes.length>1){const gp=A.gp||[];
     const q=partes.map((t,i)=>esc(t)+(i<partes.length-1?`<input class="tk-gap" data-tk="gap" data-v="${id}" data-i="${i}" value="${esc(gp[i]||"")}" lang="en" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Espacio ${i+1}">`:"")).join("");
-    return `<div class="tk-item ${A.d?"doubt":""}" data-item="${id}" data-act-key="${a.key}">
+    return `<div class="tk-item ${A.d?"doubt":""}" tabindex="-1" data-item="${id}" data-act-key="${a.key}">
     <div class="tk-q tk-gaps" data-partes="${esc(JSON.stringify(partes))}">${b.ty==="numbered_list_item"?"":"• "}${q}</div>${kids}
     <div class="tk-meta"><button class="tk-doubt ${A.d?"on":""}" data-tk="doubt" data-v="${id}">❓ Tengo duda</button></div>
     <textarea class="tk-note" rows="2" data-tk="note" data-v="${id}" placeholder="Nota para el instructor (en español)">${esc(A.nt)}</textarea>
@@ -2401,7 +2402,7 @@ function itemHtml(d,a,b,locked,V){
     <div class="tk-ans">${AU_MARCA.test(ans)?auVista(ans.match(AU_MARCA),ans):ans.trim()?(d2?d2.a:esc(ans)):`<span class="muted">(sin respuesta)</span>`}</div>${(A.mk||[]).length?`<div class="muted small" style="margin-top:4px">✔ Marcó: ${esc(A.mk.join(", "))}</div>`:""}
     ${verdHtml(V,ans)}
     ${A.d?`<div class="muted small" style="margin-top:6px">❓ ${esc(A.nt||"duda")}</div>`:""}</div>`}
-  return `<div class="tk-item ${A.d?"doubt":""}" data-item="${id}" data-act-key="${a.key}">
+  return `<div class="tk-item ${A.d?"doubt":""}" tabindex="-1" data-item="${id}" data-act-key="${a.key}">
     <div class="tk-q">${b.ty==="numbered_list_item"?"":"• "}${rtHtml(r)}</div>${kids}${input}
     <div class="tk-meta">
       <button class="tk-doubt ${A.d?"on":""}" data-tk="doubt" data-v="${id}" ${locked?"disabled":""}>❓ Tengo duda</button></div>
@@ -2638,7 +2639,7 @@ document.addEventListener("click",e=>{
   const d=tDate;
   if(k==="choice"){const A=tAns(d,v),box=b.closest("[data-act-key]"),ak=box.dataset.actKey;startTimer(d,ak);
     const now=Date.now(),from=Math.max(choiceMark[ak]||0,tTm(d,ak).since||now);A.s+=Math.min(1800,(now-from)/1000);choiceMark[ak]=now;
-    A.ch=A.ch===b.dataset.o?null:b.dataset.o;b.parentNode.querySelectorAll(".tk-opt").forEach(x=>x.classList.toggle("on",x.dataset.o===A.ch));
+    A.ch=A.ch===b.dataset.o?null:b.dataset.o;b.parentNode.querySelectorAll(".tk-opt").forEach(x=>x.classList.toggle("on",x.dataset.o===A.ch));if(A.ch){const its=[...document.querySelectorAll(".epagina .tk-item")],nx=its[its.indexOf(b.closest(".tk-item"))+1];if(nx)setTimeout(()=>{nx.focus({preventScroll:true});nx.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"center"})},350)}
     const mr=document.querySelector(`[data-mres="${v}"]`);if(mr){const lg=[...b.closest(".tk-act").querySelectorAll(".tk-legend span")].find(x=>x.querySelector("b").textContent===A.ch);mr.textContent=A.ch&&lg?A.ch+" — "+lg.textContent.slice(A.ch.length).trim():""}tSave();updTimers()}
   else if(k==="help"){tAns(d,v).h=b.dataset.h;b.parentNode.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));tSave()}
   else if(k==="mark"){const bx=b.closest("[data-act-key]");if(bx)startTimer(d,bx.dataset.actKey),updTimers();const A=tAns(d,v),o=b.dataset.o,l=A.mk||(A.mk=[]);const i=l.indexOf(o);if(i<0)l.push(o);else l.splice(i,1);b.classList.toggle("on",i<0);tSave()}
