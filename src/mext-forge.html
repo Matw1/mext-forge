@@ -257,7 +257,7 @@ details[open].card summary::after{content:"－"}
 .enota{align-self:flex-start;font-size:.72rem;font-weight:800;padding:2px 9px;border-radius:99px;font-variant-numeric:tabular-nums}
 .enota[data-n="alta"]{color:var(--ok);background:var(--okbg)}.enota[data-n="media"]{color:var(--amart);background:var(--amarbg)}.enota[data-n="baja"]{color:var(--bad);background:var(--badbg)}.enota[data-n="cel"]{color:var(--celn);background:color-mix(in srgb,var(--celn) 14%,transparent)}
 .echips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.echip[data-st="Por hacer"]{color:var(--accent)}.echip[data-st="Entregada"]{color:var(--warn)}.echip[data-st="Corregida"]{color:var(--ok)}
+.echip[data-st="Por hacer"],.echip[data-st="Parte nueva"]{color:var(--accent)}.echip[data-st="Entregada"]{color:var(--warn)}.echip[data-st="Corregida"]{color:var(--ok)}
 .esub{display:flex;margin:0 0 14px;overflow-x:auto;scrollbar-width:none}.esub::-webkit-scrollbar{display:none}.esub button{flex:1 0 auto}
 .etf summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:8px}.etf summary::-webkit-details-marker{display:none}
 .etf summary b{font-size:1rem}.etf summary .muted{margin-left:auto}
@@ -1333,12 +1333,13 @@ function instructorPills(){
 function hoyHtml(){
   const fila=(attrs,ic,tit,sub,pri)=>`<button class="hoy-b${pri?" pri":""}" ${attrs}><span class="ic">${ic}</span><span class="tx"><b>${tit}</b><small>${sub}</small></span><span class="chev" aria-hidden="true">›</span></button>`;
   const hoyK=porFecha(Object.keys(T.ses).filter(k=>sDate(k)===today()));
-  const d=hoyK.find(k=>sesStatus(k)[0]==="Por hacer")||hoyK[0]||porFecha(Object.keys(T.ses)).find(k=>sesStatus(k)[0]==="Por hacer");
+  const d=hoyK.find(k=>["Por hacer","Parte nueva"].includes(sesStatus(k)[0]))||hoyK[0]||porFecha(Object.keys(T.ses)).find(k=>["Por hacer","Parte nueva"].includes(sesStatus(k)[0]));
   let h="";
   if(d){const st=sesStatus(d)[0],n=parseSession(T.ses[d].blocks).acts.filter(a=>a.ty!=="ref").length;
     const hecho=Object.values(T.ans[d]||{}).some(a=>String(a.v||"").trim()||a.ch!=null),pi=Math.min(((T.pag||{})[d]||0)+1,Math.max(1,n));
     let sub,pri=false;
-    if(st==="Corregida")sub="Corregida por el instructor";
+    if(st==="Parte nueva"){sub="📘 Parte nueva del instructor · por hacer";pri=true}
+    else if(st==="Corregida")sub="Corregida por el instructor";
     else if(st.startsWith("Entregada"))sub="Entregada · esperando la corrección";
     else if(hecho){sub=`A medias · vas en la actividad ${pi} de ${n}`;pri=true}
     else{sub="Por hacer"+(n?` · ${n} actividad${n>1?"es":""}`:"");pri=true}
@@ -1811,7 +1812,11 @@ function startTimer(d,k){const t=tTm(d,k);if(t.since)return;pauseAll(d);t.since=
 (function recoverTimers(){try{T.hb=+localStorage.getItem(TK+".hb")||0}catch(e){}if(!T.hb)return;const gap=Date.now()-T.hb;if(gap<120000)return;let fixed=0;
   for(const d in T.tm)for(const k in T.tm[d]){const t=T.tm[d][k];if(t.since){t.acc+=Math.max(0,T.hb-t.since);t.since=null;fixed++}}
   if(fixed)tSave(true)})();
-const tLocked=d=>entregasDe(d).length>0&&!T.edit[d];
+// Parte nueva: el instructor agregó actividades a una sesión ya entregada (p. ej. «Parte 2 del día» en la misma página).
+// Hay actividad con ítems que ninguna entrega ni respuesta local tocó → se desbloquea sola para responderla.
+function parteNueva(d){const s=T.ses[d];if(!s||!entregasDe(d).length)return false;const A=T.ans[d]||{};
+  return parseSession(s.blocks).acts.some(a=>a.ty!=="ref"&&a.ty!=="out"&&a.blocks&&a.blocks.length&&!a.blocks.some(b=>{const x=A[b.id];return x&&(String(x.v||"").trim()||x.ch!=null)}))}
+const tLocked=d=>entregasDe(d).length>0&&!T.edit[d]&&!parteNueva(d);
 /* ---------- Borradores: la tarea a medias se copia sola al otro dispositivo (y viceversa) ----------
    Cada respuesta, actividad «fuera de la app» y cronómetro viaja por separado; gana la edición más reciente.
    Sin conexión espera; en Android el service worker lo manda solo al volver la señal aunque la app esté cerrada. */
@@ -1872,7 +1877,7 @@ function bAplicar(rows){const tocadas=new Set();
   document.querySelectorAll("[data-tk=outdone]").forEach(el=>{const O=(T.out[tDate]||{})[el.dataset.v];if(O)el.checked=!!O.done});
   updTimers();
 }
-function sesStatus(d){const s=T.ses[d],e=entregasDe(d),p=sesProps(d);if(p&&p.estado==="Corregida"||s&&parseSession(s.blocks).retro.length)return["Corregida","ok"];if(e.length)return[`Entregada${e.length>1?" ×"+e.length:""}`,"warn"];return s?["Por hacer",""]:["Sin descargar","muted"]}
+function sesStatus(d){const s=T.ses[d],e=entregasDe(d),p=sesProps(d);if(parteNueva(d))return["Parte nueva","warn"];if(p&&p.estado==="Corregida"||s&&parseSession(s.blocks).retro.length)return["Corregida","ok"];if(e.length)return[`Entregada${e.length>1?" ×"+e.length:""}`,"warn"];return s?["Por hacer",""]:["Sin descargar","muted"]}
 
 /* ---------- conexión con el Worker ---------- */
 let tBusy=false;
@@ -1933,7 +1938,7 @@ function refreshTk(){const el=document.getElementById("tkState");if(el)el.textCo
 
 /* ---------- inicio: tarjeta de acceso ---------- */
 function tareasCard(){
-  const hoyK=porFecha(Object.keys(T.ses).filter(k=>sDate(k)===today())),d=hoyK.find(k=>sesStatus(k)[0]==="Por hacer")||hoyK[0],s=d&&T.ses[d],e=d?entregasDe(d):[];
+  const hoyK=porFecha(Object.keys(T.ses).filter(k=>sDate(k)===today())),d=hoyK.find(k=>["Por hacer","Parte nueva"].includes(sesStatus(k)[0]))||hoyK[0],s=d&&T.ses[d],e=d?entregasDe(d):[];
   let sub;
   if(s){const p=parseSession(s.blocks);sub=e.length?(p.retro.length?"Entregada · el instructor ya dejó retroalimentación":"Entregada · esperando corrección del instructor"):`Sesión de hoy lista · ${p.acts.filter(a=>a.ty!=="ref").length} actividades`}
   else sub=syncConfigured()?"Aún no hay sesión para hoy":"Configura la nube para recibir sesiones";
@@ -2185,7 +2190,7 @@ const chip=d=>{const[st]=sesStatus(d);return `<span class="echips"><span class="
 /* ---------- lista de fechas ---------- */
 function renderTareas(){
   const dates=porFecha([...new Set([...T.list.map(x=>x.k),...Object.keys(T.ses),...DB.ev.filter(e=>e.k==="t").map(evKey)])]);
-  const hoy=dates.find(d=>sDate(d)===today()&&T.ses[d]&&sesStatus(d)[0]==="Por hacer")||dates.find(d=>sDate(d)===today())||dates.find(d=>T.ses[d]&&!entregasDe(d).length);
+  const hoy=dates.find(d=>sDate(d)===today()&&T.ses[d]&&["Por hacer","Parte nueva"].includes(sesStatus(d)[0]))||dates.find(d=>sDate(d)===today())||dates.find(d=>T.ses[d]&&!entregasDe(d).length);
   const rest=dates.filter(d=>d!==hoy);
   $("#app").innerHTML=`<div class="stack tk">${tabsHtml("estudio")}
     <div class="etop"><h1 class="ehead1"><span class="ejp">DAILY STUDY</span>Estudio diario</h1><span class="sp"></span><button class="btn" data-tk="refresh">↻ Actualizar</button></div>
@@ -2544,7 +2549,7 @@ function renderTarea(keepScroll){
     <div class="row"><button class="icon-btn" data-tk="list" aria-label="Volver">←</button><div style="min-width:0"><b style="font-size:1.05rem">${sDate(d)===today()?"Hoy · ":""}${sDate(d)}</b><div class="muted small">${esc(s.title.replace(/^\S*\s*\d{4}-\d{2}-\d{2}\s*·?\s*/,""))}</div></div><span class="sp"></span><button class="btn" data-tk="refresh" title="Actualizar">↻</button></div>
     <div class="muted small" id="tkState">${esc(tkLabel())}</div>
     ${ents.length?`<div class="card tk-sent"><b>📤 ${ents.length>1?ents.length+" entregas":"Entregada"}</b> · ${ents.map(e=>`Entrega ${e.n}: ${new Date(e.t).toLocaleTimeString("es",{hour:"2-digit",minute:"2-digit"})}${DB.outbox.includes(e.i)?" (en cola, se enviará con conexión)":""}`).join(" · ")}${(T.sinNotion||[]).includes(d)&&!ents.some(e=>DB.outbox.includes(e.i))?`<div class="small" style="color:var(--warn);margin-top:6px">⚠ Esta entrega todavía no llegó a Notion. Se reintenta sola; si mañana sigue así, avisa.</div>`:""}
-      ${locked?`<div style="margin-top:8px"><button class="btn" data-tk="unlock">Corregir algo y entregar de nuevo</button></div>`:`<div class="muted small" style="margin-top:6px">Editando para una nueva entrega. La anterior no se borra.</div>`}</div>`:""}
+      ${!locked&&parteNueva(d)?`<div style="margin-top:8px"><b>📘 El instructor agregó una parte nueva.</b> <span class="muted small">Respóndela y entrega de nuevo; lo anterior no se borra.</span></div>`:""}${locked?`<div style="margin-top:8px"><button class="btn" data-tk="unlock">Corregir algo y entregar de nuevo</button></div>`:`<div class="muted small" style="margin-top:6px">Editando para una nueva entrega. La anterior no se borra.</div>`}</div>`:""}
     ${pi===0&&p.intro.length?`<section class="card">${p.intro.map(blockHtml).join("")}</section>`:""}
     <div class="flujo-prog" aria-hidden="true" style="--p:${((pi+1)/np).toFixed(3)}"><i></i></div>
     <div class="epagina">${(pags[pi]||[]).map(a=>actHtml(d,a,locked)).join("")||`<div class="card muted">El instructor todavía no agregó actividades a esta sesión.</div>`}</div>
