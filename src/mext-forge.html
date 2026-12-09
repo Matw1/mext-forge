@@ -1819,9 +1819,11 @@ function startTimer(d,k){const t=tTm(d,k);if(t.since)return;pauseAll(d);t.since=
 // Parte nueva: el instructor agregó actividades a una sesión ya entregada (p. ej. «Parte 2 del día» en la misma página).
 // Hay actividad con ítems que ninguna entrega ni respuesta local tocó → se desbloquea sola para responderla.
 function parteNueva(d){const s=T.ses[d];if(!s||!entregasDe(d).length)return false;if((Date.now()-new Date(sDate(d)+"T12:00:00"))/864e5>3)return false;const A=T.ans[d]||{};
-  return parseSession(s.blocks).acts.some(a=>a.ty!=="ref"&&a.ty!=="out"&&a.blocks&&a.blocks.length&&!a.blocks.some(b=>{const x=A[b.id];return x&&(String(x.v||"").trim()||x.ch!=null)}))}
+  const bl=s.blocks||[],corte=bl.findIndex(b=>/^\s*(📤|🧭|🔍|🎮|📚|---)/u.test(rtPlain(b.r||[]))),pos=id=>bl.findIndex(b=>b.id===id);
+  return parseSession(s.blocks).acts.some(a=>a.ty!=="ref"&&a.ty!=="out"&&a.blocks&&a.blocks.length&&(corte<0||pos(a.blocks[0].id)<corte)&&!a.blocks.some(b=>{const x=A[b.id];return x&&(String(x.v||"").trim()||x.ch!=null)}))}
 // Al detectarla queda «pegada» (T.nueva) hasta entregar, para no bloquear a media respuesta
-const esNueva=d=>{if(!(T.nueva&&T.nueva[d])&&parteNueva(d)){T.nueva=T.nueva||{};T.nueva[d]=1;T.edit[d]=true}return !!(T.nueva&&T.nueva[d])&&entregasDe(d).length>0};
+const esNueva=d=>{if(T.nueva&&T.nueva[d]===1){delete T.nueva[d];T.edit[d]=false;if(parteNueva(d)){T.nueva[d]=2;T.edit[d]=true}tSave(true)} // marcas viejas (antes contaban la retroalimentación): se recalculan
+  if(!(T.nueva&&T.nueva[d])&&parteNueva(d)){T.nueva=T.nueva||{};T.nueva[d]=2;T.edit[d]=true}return !!(T.nueva&&T.nueva[d])&&entregasDe(d).length>0};
 const tLocked=d=>entregasDe(d).length>0&&!T.edit[d]&&!esNueva(d);
 /* ---------- Borradores: la tarea a medias se copia sola al otro dispositivo (y viceversa) ----------
    Cada respuesta, actividad «fuera de la app» y cronómetro viaja por separado; gana la edición más reciente.
