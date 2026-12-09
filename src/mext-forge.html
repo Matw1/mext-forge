@@ -489,6 +489,7 @@ body.flujo .tk-in{font-size:1.05rem;line-height:1.6}
 .tk-form .tk-copiar{justify-self:start;margin-top:0}
 .tk-copiar{margin-top:6px;border:1px dashed color-mix(in srgb,var(--accent) 40%,transparent);background:none;color:var(--accent);border-radius:10px;padding:6px 10px;font-size:.85rem;min-height:36px;cursor:pointer}
 .cons{display:block;font-size:.8rem;font-weight:600;color:var(--muted);letter-spacing:.01em;margin-bottom:2px}.cobj{display:block}
+.fallo{display:grid;gap:6px;border-left:4px solid var(--bad)}.fallo.mid{border-left-color:var(--warn)}.fallo .fq{line-height:1.5}.fallo .fl{display:block;font-size:.75rem;font-weight:600;color:var(--muted)}.ftu .ftx{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--bad) 60%,transparent);opacity:.85}.ffix{color:var(--ok);font-weight:600}
 /* ===== Fondo propio (imagen de este dispositivo; la paleta sale de la imagen) ===== */
 #fondo{position:fixed;top:0;left:0;width:100%;height:100vh;height:100lvh;z-index:-1;background:var(--bg) center/cover no-repeat;pointer-events:none;animation:aFade .6s both}
 #fondo::after{content:"";position:absolute;inset:0;background:var(--bg);opacity:var(--fvel,.35);transition:opacity .2s}
@@ -1355,6 +1356,7 @@ function hoyHtml(){
   }else h+=fila(`data-tk="tab-estudio"`,ICO.libro,"Aún no hay sesión para hoy","Toca para abrir Estudio y actualizar",false);
   {const lim=today(new Date(Date.now()-3*864e5));for(const k of porFecha(Object.keys(T.ses))){const x=T.ses[k];if(!x||sDate(k)<lim)continue;const pm=parseSession(x.blocks).manana.find(m=>m.blocks.length);
     if(pm){h+=fila(`data-tk="manana" data-v="${esc(k)}"`,ICO.libro,"📚 Estudia para mañana",esc(pm.title||tituloSes(k)),false);break}}}
+  {const nf=fallosTodos(3).reduce((x,g)=>x+g.l.length,0);if(nf)h+=fila(`data-tk="fallos"`,ICO.repite,"❌ Repasa lo que fallaste",`${nf} ítem${nf>1?"s":""} de los últimos días`,false)}
   if(Object.keys(DB.buffer).length)h+=fila(`data-focus-go="buf"`,ICO.repite,"Repasar errores","Una ronda corta con lo que fallaste",false);
   const nueva=lessonDays().find(k=>!LESSONS.filter(x=>x.L===k).some(x=>DB.items[x.id]));
   if(nueva)h+=fila(`data-focus-go="day:${esc(nueva)}"`,"📅","Lección nueva",esc(tituloSes(nueva)),false);
@@ -1557,7 +1559,7 @@ function renderStats(){
     <div class="card"><h3>Últimas rondas</h3>${ss.length?`<ul class="list">${ss.map(s=>`<li>${CUI[s.m]||MODES[s.m]?glyph(s.m):String(s.m).startsWith("day")?glyph("DIA"):String(s.m).startsWith("prod")?glyph("ESC"):glyph("mix")}<span class="t">${nameOf(s.m)} · ${s.ts?new Date(s.ts).toLocaleString("es",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}):s.d}</span><span class="muted small">${s.ok!=null?s.ok:Math.round(s.acc*s.n/100)}/${s.n} · <b style="color:var(--text)">${s.s}</b></span></li>`).join("")}</ul>`:'<span class="muted">Sin rondas.</span>'}</div>
   </div>`;
 }
-function render(){applyTheme();if(view==="prog")return renderProg();if(view==="sim")return renderSimLista();if(view==="simu")return renderSimHoja();if(view==="tareas")return renderTareas();if(view==="ref")return renderRef(true);if(view==="mat")return renderMateria();if(view==="tem")return renderTemas();if(view==="tarea")return renderTarea(true);if(view==="home")renderHome();else if(view==="drill")renderDrill();else if(view==="end")renderEnd();else renderStats();if(view!=="drill")window.scrollTo(0,0)}
+function render(){applyTheme();if(view==="prog")return renderProg();if(view==="sim")return renderSimLista();if(view==="simu")return renderSimHoja();if(view==="tareas")return renderTareas();if(view==="ref")return renderRef(true);if(view==="mat")return renderMateria();if(view==="tem")return renderTemas();if(view==="fallos")return renderFallos();if(view==="tarea")return renderTarea(true);if(view==="home")renderHome();else if(view==="drill")renderDrill();else if(view==="end")renderEnd();else renderStats();if(view!=="drill")window.scrollTo(0,0)}
 
 /* ================= TAREAS DIARIAS (instructor) =================
    Sección separada del juego: sin puntos, rachas ni corrección automática.
@@ -2120,7 +2122,28 @@ document.addEventListener("input",e=>{if(view==="mat"&&e.target.id==="matSearch"
 /* ---------- pestañas y formato de fechas ---------- */
 const tabsHtml=on=>""; // la navegación ahora es la barra de abajo (bnavPintar)
 const tabsHtmlViejo=on=>`<nav class="tabs" role="tablist"><button role="tab" aria-selected="${on==="juego"}" data-tk="tab-juego" class="${on==="juego"?"on":""}">🎮 Juego</button><button role="tab" aria-selected="${on==="estudio"}" data-tk="tab-estudio" class="${on==="estudio"?"on":""}">📝 Estudio</button></nav>`;
-const subTabs=on=>`<div class="seg esub"><button data-tk="sub-ses" class="${on==="ses"?"on":""}">Sesiones</button><button data-tk="ref" class="${on==="ref"?"on":""}">Referencia</button><button data-tk="mat" class="${on==="mat"?"on":""}">Materia</button><button data-tk="sim" class="${on==="sim"?"on":""}">Simulacros</button><button data-tk="tem" class="${on==="tem"?"on":""}">Temas</button></div>`;
+const subTabs=on=>`<div class="seg esub"><button data-tk="sub-ses" class="${on==="ses"?"on":""}">Sesiones</button><button data-tk="ref" class="${on==="ref"?"on":""}">Referencia</button><button data-tk="mat" class="${on==="mat"?"on":""}">Materia</button><button data-tk="sim" class="${on==="sim"?"on":""}">Simulacros</button><button data-tk="tem" class="${on==="tem"?"on":""}">Temas</button><button data-tk="fallos" class="${on==="fallos"?"on":""}">Fallos</button></div>`;
+/* ❌ Fallos: junta los ítems que el instructor marcó ✗ o ◐ en «🔍 Corrección por consigna», con tu respuesta y la forma correcta */
+function fallosDe(k){const s=T.ses[k];if(!s)return[];const p=parseSession(s.blocks),out=[];corrMap(p);
+  for(const a of p.acts){if(!a.verd)continue;let i=0;
+    for(const b of a.blocks){if(!isList(b.ty))continue;const V=a.verd[i++];if(!V||V.v==="ok")continue;
+      const A=(T.ans[k]||{})[b.id]||{};let fix=V.fix,com=V.com;if(!fix&&com){const m=com.match(/^([^.]{1,80})\.\s+(\S[\s\S]*)$/);if(m&&nPal(m[1])<=10){fix=m[1];com=m[2]}}
+      out.push({k,act:a.title,q:rtPlain(splitOpts(b.r||[]).r).trim(),tu:String(A.ch||A.v||"").trim(),fix,com,v:V.v})}}
+  return out}
+function fallosTodos(dias){const lim=dias?today(new Date(Date.now()-dias*864e5)):"";return porFecha(Object.keys(T.ses)).filter(k=>!lim||sDate(k)>=lim).map(k=>({k,l:fallosDe(k)})).filter(x=>x.l.length)}
+function renderFallos(){const todo=T.fallosTodo,G=fallosTodos(todo?0:7),n=G.reduce((x,g)=>x+g.l.length,0);
+  $("#app").innerHTML=`<div class="stack tk">
+    <div class="etop"><h1 class="ehead1"><span class="ejp">MISTAKES</span>Lo que fallé</h1></div>
+    ${subTabs("fallos")}
+    <div class="seg"><button data-tk="fallos-rango" data-v="0" class="${todo?"":"on"}">Últimos 7 días</button><button data-tk="fallos-rango" data-v="1" class="${todo?"on":""}">Todo</button></div>
+    <div class="muted small">${n?`${n} ítem${n>1?"s":""} marcados ✗ o ◐ por el instructor`:"No hay fallos corregidos en este rango. 🎉"}</div>
+    ${G.map(g=>`<h3>${esc(sDate(g.k))} · ${esc(tituloSes(g.k))}</h3>${g.l.map(f=>`<div class="ecard fallo ${f.v}">
+      <div class="muted small">${esc(f.act)}</div>
+      <div class="fq">${consHtml([{t:f.q}])}</div>
+      ${f.tu?`<div class="ftu"><span class="fl">Tu respuesta</span><span class="ftx">${esc(f.tu)}</span></div>`:""}
+      ${f.fix?`<div class="ffix"><span class="fl">Correcto</span>${esc(f.fix)}</div>`:""}
+      ${f.com?`<div class="muted small">${esc(f.com)}</div>`:""}</div>`).join("")}`).join("")}
+  </div>`;window.scrollTo(0,0)}
 function renderSimLista(){
   const hoyF=today(),hechos=new Set((T.sims||[]).map(x=>x.examen)),fmtP=v=>typeof v==="number"?Math.round(v)+"%":"—";
   $("#app").innerHTML=`<div class="stack tk">${tabsHtml("estudio")}
@@ -2380,7 +2403,7 @@ function bnavPintar(){let el=document.getElementById('bnav');const ver=!['drill'
   document.body.classList.toggle('bnav',ver);document.body.classList.toggle('flujo',view==='tarea');
   if(!ver){if(el)el.remove();return}
   if(!el){el=document.createElement('nav');el.id='bnav';el.setAttribute('aria-label','Navegación');document.body.appendChild(el)}
-  const act=['tareas','ref','mat','tem','sim'].includes(view)?'estudio':view==='prog'?'prog':view==='stats'?'stats':'home';
+  const act=['tareas','ref','mat','tem','sim','fallos'].includes(view)?'estudio':view==='prog'?'prog':view==='stats'?'stats':'home';
   const b=(k,at,ic,t)=>`<button ${at} class="${act===k?'on':''}"${act===k?' aria-current="page"':''}>${ic}<span>${t}</span></button>`;
   const h=`<div class="in">${b('home','data-tk="tab-juego"',ICO.casa,'Inicio')}${b('estudio','data-tk="tab-estudio"',ICO.libro,'Estudio')}${b('prog','data-act="prog"',ICO.sube,'Progreso')}${b('stats','data-act="stats"',ICO.barras,'Estadísticas')}</div>`;
   if(el.innerHTML!==h)el.innerHTML=h}
@@ -2675,6 +2698,8 @@ document.addEventListener("click",e=>{
   if(k==="mat"){view="mat";renderMateria();fetchTareas();return}
   if(k==="ref2mat"){matQ=refQ;view="mat";renderMateria();return}
   if(k==="tem"){view="tem";renderTemas();fetchTareas();return}
+  if(k==="fallos"){view="fallos";renderFallos();return}
+  if(k==="fallos-rango"){T.fallosTodo=v==="1";tSave(true);renderFallos();return}
   if(k==="tab-estudio"||k==="sub-ses"){view="tareas";renderTareas();fetchTareas();return}
   if(k==="tab-juego"){view="home";render();return}
   if(k==="sim"){view="sim";renderSimLista();fetchTareas();return}
