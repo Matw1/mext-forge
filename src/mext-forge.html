@@ -489,7 +489,7 @@ body.flujo .tk-in{font-size:1.05rem;line-height:1.6}
 .tk-form .tk-copiar{justify-self:start;margin-top:0}
 .tk-copiar{margin-top:6px;border:1px dashed color-mix(in srgb,var(--accent) 40%,transparent);background:none;color:var(--accent);border-radius:10px;padding:6px 10px;font-size:.85rem;min-height:36px;cursor:pointer}
 .cons{display:block;font-size:.8rem;font-weight:600;color:var(--muted);letter-spacing:.01em;margin-bottom:2px}.cobj{display:block}
-.fallo{display:grid;gap:6px;border-left:4px solid var(--bad)}.fallo.mid{border-left-color:var(--warn)}.fallo .fq{line-height:1.5}.fallo .fl{display:block;font-size:.75rem;font-weight:600;color:var(--muted)}.ftu .ftx{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--bad) 60%,transparent);opacity:.85}.ffix{color:var(--ok);font-weight:600}
+.fallo{display:grid;gap:6px;border-left:4px solid var(--bad)}.fallo.mid{border-left-color:var(--warn)}.fallo .fq{line-height:1.5}.fallo .fl{display:block;font-size:.75rem;font-weight:600;color:var(--muted)}.ftu .ftx{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--bad) 60%,transparent);opacity:.85}.ffix{color:var(--ok);font-weight:600}.ftu.bien .ftx{text-decoration:none}.fallo.ok{border-left-color:var(--accent)}.fduda,.fresp{padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--accent) 8%,transparent)}
 /* ===== Fondo propio (imagen de este dispositivo; la paleta sale de la imagen) ===== */
 #fondo{position:fixed;top:0;left:0;width:100%;height:100vh;height:100lvh;z-index:-1;background:var(--bg) center/cover no-repeat;pointer-events:none;animation:aFade .6s both}
 #fondo::after{content:"";position:absolute;inset:0;background:var(--bg);opacity:var(--fvel,.35);transition:opacity .2s}
@@ -2126,9 +2126,9 @@ const subTabs=on=>`<div class="seg esub"><button data-tk="sub-ses" class="${on==
 /* ❌ Fallos: junta los ítems que el instructor marcó ✗ o ◐ en «🔍 Corrección por consigna», con tu respuesta y la forma correcta */
 function fallosDe(k){const s=T.ses[k];if(!s)return[];const p=parseSession(s.blocks),out=[];corrMap(p);
   for(const a of p.acts){if(!a.verd)continue;let i=0;
-    for(const b of a.blocks){if(!isList(b.ty))continue;const V=a.verd[i++];if(!V||V.v==="ok")continue;
-      const A=(T.ans[k]||{})[b.id]||{};let fix=V.fix,com=V.com;if(!fix&&com){const m=com.match(/^([^.]{1,80})\.\s+(\S[\s\S]*)$/);if(m&&nPal(m[1])<=10){fix=m[1];com=m[2]}}
-      out.push({k,act:a.title,q:rtPlain(splitOpts(b.r||[]).r).trim(),tu:String(A.ch||A.v||"").trim(),fix,com,v:V.v})}}
+    for(const b of a.blocks){if(!isList(b.ty))continue;const V=a.verd[i++],A=(T.ans[k]||{})[b.id]||{};if(!V||V.v==="ok"&&!A.d)continue;
+      let fix=V.v==="ok"?"":V.fix,com=V.com;if(!fix&&com&&V.v!=="ok"){const m=com.match(/^([^.]{1,80})\.\s+(\S[\s\S]*)$/);if(m&&nPal(m[1])<=10){fix=m[1];com=m[2]}}
+      out.push({k,act:a.title,q:rtPlain(splitOpts(b.r||[]).r).trim(),tu:String(A.ch||A.v||"").trim(),fix,com,v:V.v,duda:A.d?(A.nt||"").trim()||"(sin nota)":""})}}
   return out}
 function fallosTodos(dias){const lim=dias?today(new Date(Date.now()-dias*864e5)):"";return porFecha(Object.keys(T.ses)).filter(k=>!lim||sDate(k)>=lim).map(k=>({k,l:fallosDe(k)})).filter(x=>x.l.length)}
 function renderFallos(){const todo=T.fallosTodo,G=fallosTodos(todo?0:7),n=G.reduce((x,g)=>x+g.l.length,0);
@@ -2136,13 +2136,13 @@ function renderFallos(){const todo=T.fallosTodo,G=fallosTodos(todo?0:7),n=G.redu
     <div class="etop"><h1 class="ehead1"><span class="ejp">MISTAKES</span>Lo que fallé</h1></div>
     ${subTabs("fallos")}
     <div class="seg"><button data-tk="fallos-rango" data-v="0" class="${todo?"":"on"}">Últimos 7 días</button><button data-tk="fallos-rango" data-v="1" class="${todo?"on":""}">Todo</button></div>
-    <div class="muted small">${n?`${n} ítem${n>1?"s":""} marcados ✗ o ◐ por el instructor`:"No hay fallos corregidos en este rango. 🎉"}</div>
-    ${G.map(g=>`<h3>${esc(sDate(g.k))} · ${esc(tituloSes(g.k))}</h3>${g.l.map(f=>`<div class="ecard fallo ${f.v}">
+    <div class="muted small">${n?`${n} ítem${n>1?"s":""}: marcados ✗ o ◐, o con duda`:"No hay fallos corregidos en este rango. 🎉"}</div>
+    ${G.map(g=>`<h3>${esc(sDate(g.k))} · ${esc(tituloSes(g.k))}</h3>${g.l.map(f=>`<div class="ecard fallo ${f.v}${f.duda?" conduda":""}">
       <div class="muted small">${esc(f.act)}</div>
       <div class="fq">${consHtml([{t:f.q}])}</div>
-      ${f.tu?`<div class="ftu"><span class="fl">Tu respuesta</span><span class="ftx">${esc(f.tu)}</span></div>`:""}
+      ${f.tu?`<div class="ftu${f.v==="ok"?" bien":""}"><span class="fl">Tu respuesta${f.v==="ok"?" ✓":""}</span><span class="ftx">${esc(f.tu)}</span></div>`:""}${f.duda?`<div class="fduda"><span class="fl">❓ Tu duda</span>${esc(f.duda)}</div>`:""}
       ${f.fix?`<div class="ffix"><span class="fl">Correcto</span>${esc(f.fix)}</div>`:""}
-      ${f.com?`<div class="muted small">${esc(f.com)}</div>`:""}</div>`).join("")}`).join("")}
+      ${f.com?(f.duda?`<div class="fresp"><span class="fl">Respuesta del instructor</span>${esc(f.com)}</div>`:`<div class="muted small">${esc(f.com)}</div>`):""}</div>`).join("")}`).join("")}
   </div>`;window.scrollTo(0,0)}
 function renderSimLista(){
   const hoyF=today(),hechos=new Set((T.sims||[]).map(x=>x.examen)),fmtP=v=>typeof v==="number"?Math.round(v)+"%":"—";
