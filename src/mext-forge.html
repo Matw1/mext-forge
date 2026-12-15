@@ -2599,7 +2599,8 @@ function renderTarea(keepScroll){
   const A=T.ans[d]||{},escrito=a=>a.blocks.some(b=>{const x=A[b.id];return x&&(String(x.v||"").trim()||x.ch!=null||x.d)});
   pagMeta=pags.map(l=>{const m=l.find(a=>a.ty!=="ref")||l[0];return{t:(m.n||"")+" · "+m.title,ok:l.some(escrito)}});pagMeta.pi=pi;
   // cronómetro automático: corre el de la actividad de esta página; no se pausa a mano
-  {const act=(pags[pi]||[]).find(a=>a.ty!=="ref")||(pags[pi]||[]).find(a=>a.min);if(!locked&&!document.hidden&&act&&!tTm(d,act.key).since)startTimer(d,act.key)}
+  {const act=(pags[pi]||[]).find(a=>a.ty!=="ref")||(pags[pi]||[]).find(a=>a.min);const hecha=a=>{const its=a.blocks.filter(b=>/list_item|to_do/.test(b.ty||""));return its.length&&its.every(b=>{const x=A[b.id];return x&&(String(x.v||"").trim()||x.ch!=null)})};
+   if(!locked&&!document.hidden&&act&&!tTm(d,act.key).since&&!hecha(act))startTimer(d,act.key)}
   const nav=np>1?`<nav class="epag">${pi>0?'<button class="btn" data-tk="pag" data-v="-1">← Anterior</button>':"<span></span>"}<span></span>${pi<np-1?'<button class="btn tk-send" data-tk="pag" data-v="1">Siguiente →</button>':"<span></span>"}</nav>`:"";
   $("#app").innerHTML=`<div class="stack tk">
     <div class="row"><button class="icon-btn" data-tk="list" aria-label="Volver">←</button><div style="min-width:0"><b style="font-size:1.05rem">${sDate(d)===today()?"Hoy · ":""}${sDate(d)}</b><div class="muted small">${esc(s.title.replace(/^\S*\s*\d{4}-\d{2}-\d{2}\s*·?\s*/,""))}</div></div><span class="sp"></span><button class="btn" data-tk="refresh" title="Actualizar">↻</button></div>
