@@ -330,7 +330,7 @@ details[open].card summary::after{content:"－"}
 .tk-act.ref{border-left:4px solid var(--accent)}
 .tk-act .tag{--c:var(--accent)}
 .tk-timer{border:1px solid var(--line);background:var(--surface2);border-radius:99px;padding:5px 12px;font-weight:800;font-variant-numeric:tabular-nums;min-height:36px}
-.tk-timer.run{border-color:var(--ok);color:var(--ok)}.tk-timer.over{border-color:var(--bad);color:var(--bad)}
+.tk-timer.run{border-color:var(--ok);color:var(--ok)}.tk-timer.over{border-color:var(--accent);color:var(--accent)}.tk-timer{display:inline-flex;align-items:center;position:relative;overflow:hidden}.tk-timer.cd::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:calc(var(--p,0)*100%);background:var(--accent)}.tk-falta{font-weight:600;font-size:.85rem;font-variant-numeric:tabular-nums}.tk-falta:empty{display:none}
 .tk-item{border-top:1px solid var(--line);padding:12px 0}
 .tk-item:first-of-type{border-top:0}
 .tk-q{font-size:1.02rem;line-height:1.5;margin-bottom:8px}
@@ -1559,7 +1559,7 @@ function renderStats(){
     <div class="card"><h3>Últimas rondas</h3>${ss.length?`<ul class="list">${ss.map(s=>`<li>${CUI[s.m]||MODES[s.m]?glyph(s.m):String(s.m).startsWith("day")?glyph("DIA"):String(s.m).startsWith("prod")?glyph("ESC"):glyph("mix")}<span class="t">${nameOf(s.m)} · ${s.ts?new Date(s.ts).toLocaleString("es",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}):s.d}</span><span class="muted small">${s.ok!=null?s.ok:Math.round(s.acc*s.n/100)}/${s.n} · <b style="color:var(--text)">${s.s}</b></span></li>`).join("")}</ul>`:'<span class="muted">Sin rondas.</span>'}</div>
   </div>`;
 }
-function render(){applyTheme();if(view==="prog")return renderProg();if(view==="sim")return renderSimLista();if(view==="simu")return renderSimHoja();if(view==="tareas")return renderTareas();if(view==="ref")return renderRef(true);if(view==="mat")return renderMateria();if(view==="tem")return renderTemas();if(view==="fallos")return renderFallos();if(view==="tarea")return renderTarea(true);if(view==="home")renderHome();else if(view==="drill")renderDrill();else if(view==="end")renderEnd();else renderStats();if(view!=="drill")window.scrollTo(0,0)}
+function render(){applyTheme();if(view!=="tarea"&&tDate&&T.tm[tDate]){pauseAll(tDate);tSave(true)}if(view==="prog")return renderProg();if(view==="sim")return renderSimLista();if(view==="simu")return renderSimHoja();if(view==="tareas")return renderTareas();if(view==="ref")return renderRef(true);if(view==="mat")return renderMateria();if(view==="tem")return renderTemas();if(view==="fallos")return renderFallos();if(view==="tarea")return renderTarea(true);if(view==="home")renderHome();else if(view==="drill")renderDrill();else if(view==="end")renderEnd();else renderStats();if(view!=="drill")window.scrollTo(0,0)}
 
 /* ================= TAREAS DIARIAS (instructor) =================
    Sección separada del juego: sin puntos, rachas ni corrección automática.
@@ -2569,9 +2569,9 @@ function actHtml(d,a,locked){
     if(isTask&&isList(b.ty)){const L=letterOpts(a,b);if(L&&L.skip)continue;body+=itemHtml(d,a,b,locked,a.verd&&a.verd[ix++]);continue}
     body+=blockHtml(b);
   }
-  const t=tTm(d,a.key),lim=a.ty==="mock"&&a.min?a.min*60000:0;
+  const t=tTm(d,a.key),lim=a.min?a.min*60000:0;
   const vs=(a.verd||[]).filter(Boolean),cuenta=vs.length?`<span class="tag tk-cnt">${vs.filter(v=>v.v==="ok").length}/${vs.length} ✓</span>`:"";
-  const timer=(isTask||(a.ty==="ref"&&a.min))&&!locked?`<button class="tk-timer ${t.since?"run":""}" data-tk="timer" data-v="${a.key}" data-lim="${lim}" ${locked?"disabled":""}><span data-clock="${a.key}">${lim?"⏳ "+fmtMS(lim-tEl(t)):"▶ "+fmtMS(tEl(t))}</span></button>${!t.since&&tEl(t)>0?`<button class="etreset" data-tk="treset" data-v="${a.key}" title="Poner el tiempo en 0" aria-label="Poner el tiempo en 0">↺</button>`:""}`:"";
+  const timer=(isTask||(a.ty==="ref"&&a.min))&&!locked?`<span class="tk-timer ${t.since?"run":""} ${lim?"cd":""} ${lim&&tEl(t)>lim?"over":""}" data-tmr data-v="${a.key}" data-lim="${lim}" style="--p:${lim?Math.min(1,tEl(t)/lim).toFixed(3):0}" title="${lim?"Tiempo que queda (estimado del instructor)":"Tiempo en esta actividad"}"><span data-clock="${a.key}">${lim?(tEl(t)<=lim?"⏳ ":"+")+fmtMS(Math.abs(lim-tEl(t))):"⏱ "+fmtMS(tEl(t))}</span></span>`:"";
   const sug=a.min?`<span class="muted small">${a.ty==="mock"?"límite":"sugerido"} ${a.min} min</span>`:"";
   if(a.ty==="match"&&matchOpts(a).length)body=`<div class="tk-legend">${matchOpts(a).map(o=>`<span><b>${esc(o.k)}</b> ${esc(o.t)}</span>`).join("")}</div>`+body;
   return `<section class="card tk-act ${a.ty==="ref"?"ref":""}" data-akey="${a.key}"><div class="tk-ah"><span class="tag">${esc(a.n)}</span>${cuenta}${sug}<span class="sp"></span>${!locked&&isTask&&a.ty!=="out"&&lupaOk(a)?`<button class="elupa" data-tk="lupa" data-v="${a.key}" title="Consultar Materia y Referencia sin salir" aria-label="Consultar Materia y Referencia">🔍</button>`:""}${timer}</div>
@@ -2598,14 +2598,15 @@ function renderTarea(keepScroll){
   const np=Math.max(1,pags.length);T.pag=T.pag||{};const pi=Math.max(0,Math.min(T.pag[d]||0,np-1)),ult=pi===np-1;
   const A=T.ans[d]||{},escrito=a=>a.blocks.some(b=>{const x=A[b.id];return x&&(String(x.v||"").trim()||x.ch!=null||x.d)});
   pagMeta=pags.map(l=>{const m=l.find(a=>a.ty!=="ref")||l[0];return{t:(m.n||"")+" · "+m.title,ok:l.some(escrito)}});pagMeta.pi=pi;
-  const nav=np>1?`<nav class="epag">${pi>0?'<button class="btn" data-tk="pag" data-v="-1">← Anterior</button>':"<span></span>"}<span class="epag-n">${pags.map((_,i)=>i<pi?`<button class="ok" data-tk="pagir" data-v="${i}" title="Ver la actividad ${i+1}" aria-label="Ver la actividad ${i+1}"></button>`:`<i class="${i===pi?"on":""}"></i>`).join("")}<small>Actividad ${pi+1} de ${np}</small></span>${pi<np-1?'<button class="btn tk-send" data-tk="pag" data-v="1">Siguiente →</button>':"<span></span>"}</nav>`:"";
+  // cronómetro automático: corre el de la actividad de esta página; no se pausa a mano
+  {const act=(pags[pi]||[]).find(a=>a.ty!=="ref")||(pags[pi]||[]).find(a=>a.min);if(!locked&&!document.hidden&&act&&!tTm(d,act.key).since)startTimer(d,act.key)}
+  const nav=np>1?`<nav class="epag">${pi>0?'<button class="btn" data-tk="pag" data-v="-1">← Anterior</button>':"<span></span>"}<span></span>${pi<np-1?'<button class="btn tk-send" data-tk="pag" data-v="1">Siguiente →</button>':"<span></span>"}</nav>`:"";
   $("#app").innerHTML=`<div class="stack tk">
     <div class="row"><button class="icon-btn" data-tk="list" aria-label="Volver">←</button><div style="min-width:0"><b style="font-size:1.05rem">${sDate(d)===today()?"Hoy · ":""}${sDate(d)}</b><div class="muted small">${esc(s.title.replace(/^\S*\s*\d{4}-\d{2}-\d{2}\s*·?\s*/,""))}</div></div><span class="sp"></span><button class="btn" data-tk="refresh" title="Actualizar">↻</button></div>
-    <div class="muted small" id="tkState">${esc(tkLabel())}</div>
+    <div class="muted small" id="tkState">${esc(tkLabel())}</div>${locked?"":`<div class="tk-falta" id="tkFalta">${faltaTxt(d,p)}</div>`}
     ${ents.length?`<div class="card tk-sent"><b>📤 ${ents.length>1?ents.length+" entregas":"Entregada"}</b> · ${ents.map(e=>`Entrega ${e.n}: ${new Date(e.t).toLocaleTimeString("es",{hour:"2-digit",minute:"2-digit"})}${DB.outbox.includes(e.i)?" (en cola, se enviará con conexión)":""}`).join(" · ")}${(T.sinNotion||[]).includes(d)&&!ents.some(e=>DB.outbox.includes(e.i))?`<div class="small" style="color:var(--warn);margin-top:6px">⚠ Esta entrega todavía no llegó a Notion. Se reintenta sola; si mañana sigue así, avisa.</div>`:""}
       ${!locked&&esNueva(d)?`<div style="margin-top:8px"><b>📘 El instructor agregó una parte nueva.</b> <span class="muted small">Respóndela y entrega de nuevo; lo anterior no se borra.</span></div>`:""}${locked?`<div style="margin-top:8px"><button class="btn" data-tk="unlock">Corregir algo y entregar de nuevo</button></div>`:`<div class="muted small" style="margin-top:6px">Editando para una nueva entrega. La anterior no se borra.</div>`}</div>`:""}
     ${pi===0&&p.intro.length?`<section class="card">${p.intro.map(blockHtml).join("")}</section>`:""}
-    <div class="flujo-prog" aria-hidden="true" style="--p:${((pi+1)/np).toFixed(3)}"><i></i></div>
     <div class="epagina">${(pags[pi]||[]).map(a=>actHtml(d,a,locked)).join("")||`<div class="card muted">El instructor todavía no agregó actividades a esta sesión.</div>`}</div>
     ${nav}
     ${ult&&p.manana.length?p.manana.map(m=>`<section class="card tk-manana"><span class="tag">📚 Estudia para mañana</span><h3 style="margin:8px 0">${esc(m.title||"Repaso")}</h3>${m.blocks.map(blockHtml).join("")}</section>`).join(""):""}
@@ -2739,12 +2740,14 @@ document.addEventListener("click",e=>{
 });
 function updTimers(){
   if(view!=="tarea")return;
-  document.querySelectorAll("[data-tk=timer]").forEach(b=>{const t=tTm(tDate,b.dataset.v),lim=+b.dataset.lim,el=b.querySelector("[data-clock]");
+  document.querySelectorAll("[data-tmr]").forEach(b=>{const t=tTm(tDate,b.dataset.v),lim=+b.dataset.lim,el=b.querySelector("[data-clock]");
     b.classList.toggle("run",!!t.since);
-    if(lim){const left=lim-tEl(t);el.textContent=(left>=0?"⏳ ":"⌛ +")+fmtMS(Math.abs(left));b.classList.toggle("over",left<0)}
-    else el.textContent=(t.since?"⏸ ":"▶ ")+fmtMS(tEl(t))});
+    if(lim){const left=lim-tEl(t);el.textContent=(left>=0?"⏳ ":"+")+fmtMS(Math.abs(left));b.classList.toggle("over",left<0);b.style.setProperty("--p",Math.min(1,tEl(t)/lim).toFixed(3))}
+    else el.textContent="⏱ "+fmtMS(tEl(t))});
+  const fe=document.getElementById("tkFalta");if(fe&&T.ses[tDate])fe.textContent=faltaTxt(tDate,parseSession(T.ses[tDate].blocks));
   updTotal();
 }
+function faltaTxt(d,p){let f=0,tot=0;for(const a of p.acts){if(!a.min)continue;tot+=a.min;f+=Math.max(0,a.min*60000-tEl(tTm(d,a.key)))}return tot?`⏳ Te faltan ~${Math.ceil(f/60000)} min de ${tot}`:""}
 function updTotal(){const el=document.getElementById("tkTotal");if(!el||!T.ses[tDate])return;const m=totalMin(tDate,parseSession(T.ses[tDate].blocks));el.textContent=m.total+" min";
   const sub=document.getElementById("tkSub"),du=Object.values(T.ans[tDate]||{}).filter(a=>a.d).length;if(sub)sub.textContent=`(app ${m.app} + fuera ${m.out}) · ${du} ${du===1?"duda":"dudas"}`}
 let hbN=0; // el «latido» se guarda cada segundo solo dentro de una sesión (donde corren los cronómetros); fuera, cada 15 s
@@ -2957,8 +2960,8 @@ document.addEventListener("keydown",e=>{
 document.addEventListener("mouseover",e=>{const t=e.target.closest&&e.target.closest(".chart [data-tip]");if(t)verTip(t)});
 document.addEventListener("visibilitychange",()=>{
   if(G&&G.state==="q"&&!document.hidden){G.last=performance.now();cancelAnimationFrame(G.raf);G.raf=requestAnimationFrame(tick)}
-  if(!document.hidden){syncNow();if(view!=="drill")fetchTareas();bSync()}
-  else{tSave(true);bSync(true)}
+  if(!document.hidden){syncNow();if(view!=="drill")fetchTareas();bSync();if(view==="tarea")renderTarea(true)}
+  else{if(tDate)pauseAll(tDate);tSave(true);bSync(true)}
 });
 // Tarea a medias: se sube poco después de cada cambio y se revisa cada 15 s lo que llegó del otro dispositivo
 ["input","change","click"].forEach(n=>document.addEventListener(n,()=>{if(view==="tarea")bSoon(2500)}));
