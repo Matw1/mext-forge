@@ -360,7 +360,7 @@ details[open].card summary::after{content:"－"}
 .tk-item.v-ok{--vc:var(--ok)}.tk-item.v-mid{--vc:var(--warn)}.tk-item.v-bad{--vc:var(--bad)}
 .tk-ans{background:var(--surface2);border-radius:12px;padding:10px 12px;white-space:pre-wrap;line-height:1.55;font-size:1rem}
 .tk-fix{margin-top:8px;line-height:1.55}
-.tk-com{margin-top:6px;font-size:.95rem;line-height:1.5}
+.tk-com,.fcom,.fresp{white-space:pre-line}.tk-com{margin-top:6px;font-size:.95rem;line-height:1.5}
 .tk-v{font-weight:900;margin-right:6px;color:var(--vc,var(--text))}
 .emal{color:var(--bad);text-decoration:underline wavy var(--bad);text-decoration-thickness:1.5px;text-underline-offset:3px}
 .efalta{color:var(--bad);font-weight:900}
@@ -1673,7 +1673,7 @@ function parseSession(blocks){
   const res={intro:[],acts:[],retro:[],juego:[],corr:[],manana:[]};let mn=null;let cur=null,cg=null,zone="intro";
   for(const b of blocks||[]){
     if(/^heading_/.test(b.ty)){const m=markOf(rtPlain(b.r));
-      if(zone==="corr"&&!(m&&["retro","juego","entrega","corr","manana"].includes(m.ty))){res.corr.push(cg={title:rtPlain(b.r),items:[]});continue}
+      if(zone==="corr"&&!(m&&["retro","juego","entrega","corr","manana"].includes(m.ty))){res.corr.push(cg={title:rtPlain(b.r),items:[],prosa:[]});continue}
       if(m){
         if(m.ty==="corr"){zone="corr";cur=null;cg=null;continue}
         if(m.ty==="retro"){zone="retro";cur=null;continue}
@@ -1682,11 +1682,11 @@ function parseSession(blocks){
         if(m.ty==="juego"){zone="juego";cur=null;continue}
         let title=nfe(rtPlain(b.r)).replace(/^\S+\s*/,"").trim();const mm=title.match(/(\d+)\s*min\b/i);
         if(title.includes(":"))title=title.slice(title.indexOf(":")+1).trim(); // «Consulta: tema» → «tema»
-        cur={key:b.id,ty:m.ty,n:m.n,title:title.replace(/\s*·\s*\d+\s*min\b.*$/i,"")||m.n,min:mm?+mm[1]:null,blocks:[]};
+        cur={raw:rtPlain(b.r),key:b.id,ty:m.ty,n:m.n,title:title.replace(/\s*·\s*\d+\s*min\b.*$/i,"")||m.n,min:mm?+mm[1]:null,blocks:[]};
         res.acts.push(cur);zone="act";continue}
     }
     if(zone==="skip")continue;
-    if(zone==="corr"){if(cg&&isList(b.ty))cg.items.push(b);continue}
+    if(zone==="corr"){if(cg){if(isList(b.ty))cg.items.push(b);if((isList(b.ty)||b.ty==="paragraph")&&rtPlain(b.r).trim())cg.prosa.push(b)}continue}
     if(zone==="juego"){res.juego.push(b);continue}
     if(zone==="manana"){mn.blocks.push(b);continue}
     if(zone==="retro")res.retro.push(b);else if(zone==="act")cur.blocks.push(b);else res.intro.push(b);
@@ -1712,16 +1712,75 @@ function cVerd(b){const t=rtPlain(b.r).trim();
     if(k>0){fix=rest.slice(0,k).trim();rest=rest.slice(k+3).trim()}
     else{const a=rest.indexOf("→");if(a>=0){const tras=rest.slice(a+1).trim(),q=tras.match(/^«([^»]+)»/);if(q){fix=q[1];rest=tras.slice(q[0].length).replace(/^[\s.,;:]+/,"")}}}}
   return{v,fix,com:rest,k:b.k||[]}}
-// Reparte los grupos entre las tareas: por título y, si no coincide, por orden.
-function corrMap(p){
-  const G=p.acts.filter(a=>a.ty!=="ref"&&a.ty!=="out"&&a.blocks.some(b=>isList(b.ty))),used=new Set();
-  const conItems=p.corr.map((c,j)=>c.items.length?j:-1).filter(j=>j>=0); // los «### 📘 Consulta» sin ítems no cuentan: «Consulta: vocabulario nuevo» se llama igual que «Escritura: vocabulario nuevo»
-  const pick=f=>p.corr.findIndex((c,j)=>!used.has(j)&&c.items.length&&f(c));
-  // «A5 (there is / are / would be)» ↔ «A5»; «vocabulario nuevo» ↔ «vocabulario nuevo: sin evaluar»
-  const cKey=t=>cNorm(t).replace(/\([^)]*\)/g," ").replace(/\s+/g," ").trim();
-  G.forEach((a,i)=>{let g=pick(c=>cNorm(c.title)===cNorm(a.title)||cNorm(c.title)===cNorm(a.n));
-    if(g<0){const y=cKey(a.title);g=pick(c=>{const x=cKey(c.title);return !!x&&!!y&&(x===y||x.startsWith(y+" ")||x.startsWith(y+":")||y.startsWith(x+" "))})}
-    if(g<0){const j=conItems[i];if(j!=null&&!used.has(j))g=j}if(g<0)return;used.add(g);a.verd=p.corr[g].items.map(cVerd)});
+/* Corrección en prosa: además de la lista «✓/✗ por ítem», el instructor escribe párrafos como
+   «Ítems 1, 2 y 3 ✓.» / «Ítem 4: ✗ «lo que puse» — explicación» / «1. ✓ … 2. ✗ …» / «💬 Tu duda: «…». Respuesta: …». */
+const C_MK="✓|✔|✅|◐|✗|✘|❌|×",cMk=m=>/[✓✔✅]/.test(m)?"ok":m==="◐"?"mid":"bad";
+const cPlano=s=>String(s||"").toLowerCase().replace(/[´’‘`]/g,"'").replace(/[^a-z0-9' ]+/g," ").replace(/\s+/g," ").trim();
+function cNums(s){const o=[];for(const m of String(s).matchAll(/(\d+)(?:\s*(?:a|-|–)\s*(\d+))?/g)){const a=+m[1],b=m[2]?+m[2]:a;for(let i=a;i<=b&&i-a<60;i++)o.push(i)}return o}
+function cFx(t){ // forma correcta: solo si hay una oración en inglés clara después de «:», «→» o «—»
+  let r="";for(const m of ("— "+t).replace(/\s*−\s*0[.,]5/g,"").matchAll(/(?:[:→—]|^es)\s*([A-Z][^:→—()«»;]*)/g)){const x=(m[1].match(/^.*?[.?!](?=\s|$)/)||[m[1]])[0].trim();
+    if(nPal(x)>=3&&!/[áéíóúñ¿¡]/i.test(x)&&!/\b(de|la|el|los|las|que|va|es|con|sin|y|una|un|pero|lo|para|por|falta|faltaba|pedía|en|se|su|verbo|singular|plural)\b/i.test(x.replace(/\s+y\s*$/,"")))r=x}
+  return r}
+function cProsa(g){ // → {E:{n:{v,com,resp,q}},todo,sueltas}
+  const E={};let todo=false,resto=null,last=0,pos=0;
+  const put=(n,o)=>{const e=E[n]||(E[n]={v:null,com:"",resp:"",q:"",d:""});for(const k in o)if(o[k])e[k]=o[k];return e};
+  const ent=(n,t,incierto)=>{last=n;t=t.trim();const du=t.match(/^💬\s*Tu duda[^:]*:\s*«([^»]*)»\.?\s*(?:Respuesta:\s*)?([\s\S]*)$/u);
+    if(du){put(n,{d:du[1],resp:du[2].trim()});return}
+    const q=(t.replace(/^[✓✔✅◐✗✘❌×]\uFE0F?\s*/u,"").match(/^«([^»]+)»/)||[])[1]||"",m=t.match(new RegExp("("+C_MK+")","u"));
+    let v=m&&(m.index<160)?cMk(m[1]):null,com=m&&v?(t.slice(0,m.index)+" "+t.slice(m.index+1)).replace(/\uFE0F/g,"").replace(/\s+/g," ").replace(/^\s*(?:[—–-]|\()\s*/,"").trim():t;
+    com=com.replace(/\s*−\s*0[.,]5\.?/g,"").replace(/(»)\s+—/,"$1 —").trim();
+    if(!v){if(/en blanco|sin respuesta/i.test(t)){if(t.replace(/^.*?(en blanco|sin respuesta)[^.]*\.?/i,"").trim().length<12)return put(n,{blanco:1});v="bad"}
+      else if(/ten[ií]a error/i.test(t))v="bad";else v=(E[n]&&E[n].v)||"mid"}
+    const e=put(n,{});e.v=v;if(com)e.com=com;if(q)e.q=q;if(incierto)e.inc=1};
+  const linea=(t,n0)=>{t=t.replace(/\uFE0F/g,"").trim();if(!t)return;let m;
+    if(/^💬/u.test(t)){if(last)ent(last,t);return}
+    if(/^(todo bien|todos bien(?! menos)|perfect[oa]|los dos perfectos)/i.test(t)){todo=true;return}
+    if(m=t.match(/^Todos bien menos (?:el|los)\s*([^:]*?)\s*:\s*([\s\S]+)$/i)){resto="ok";cNums(m[1]).forEach(n=>ent(n,m[2]));return}
+    if(m=t.match(/^Solo fallaste (?:el|los)\s*([\dy, ]+):\s*([\s\S]+)$/i)){resto="ok";cNums(m[1]).forEach(n=>{ent(n,m[2]);E[n].v="bad"});return}
+    if(m=t.match(new RegExp("^(?:Ítems?|Items?|Marcos?|Oraci[oó]n(?:es)?|Los ítems)\\s+([\\d, ya–-]+?)\\s*(:|(?="+C_MK+"))\\s*([\\s\\S]*)$","iu"))){const N=cNums(m[1]);
+      if(N.length===1&&m[2]===":"){ent(N[0],m[3]);return}
+      const k=m[3].match(new RegExp("^("+C_MK+")\\s*(?:\\([^)]*\\))?[.:;]?\\s*([\\s\\S]*)$","u"));
+      if(k){const v=cMk(k[1]);let c=k[2].trim();if(/los (otros|dem[aá]s)[^.]*✓/i.test(c)){resto="ok";c=""}N.forEach(n=>put(n,{v,com:v==="ok"?"":c}))}
+      return}
+    if(m=t.match(/^([\d, ya]+?)\s*(✓)/)){const tr=t.match(/^((?:[\d, ya]+?✓[\s,y.]*)+)([\s\S]*)$/);cNums(tr[1]).forEach(n=>put(n,{v:"ok"}));if(tr[2])linea(tr[2]);return}
+    // «1. ✓ … 2. ✗ …» en una sola línea; en una lista de Notion el primer número no viene en el texto
+    const P=t.split(new RegExp("\\s+(?=\\d{1,2}\\.\\s+(?:(?:«[^»]*»\\s*)?(?:"+C_MK+")))","u"));
+    P.forEach((x,i)=>{const dm=x.match(/\s*Los dem[aá]s ✓\.?\s*$/i);if(dm){resto="ok";x=x.slice(0,dm.index)}
+      const a=x.match(/^(\d{1,2})\.\s+([\s\S]*)$/);
+      if(a)ent(+a[1],a[2]);else if(i===0&&n0)ent(n0,x,P.length>1&&parseInt(P[1])!==n0+1)})};
+  for(const b of g.prosa||[]){const L=rtPlain(b.r).split(/\n/);if(isList(b.ty)){pos++;linea(L[0],pos);L.slice(1).forEach(x=>linea(x,0))}else{L.forEach(x=>linea(x,0))}}
+  return{E,todo,resto}}
+const cPal=t=>new Set(cPlano(nfe(t).normalize("NFD").replace(/[\u0300-\u036f]/g,"")).replace(/\btextos? ([a-z])\b/g,"txt$1").split(" ").filter(w=>(w.length>2||/^[a-z]?\d+$/.test(w))&&!/^(con|los|las|del|una|uno|por|para|que|sin|apuntes|cada|item|completar|escribir|nota|pasa)$/.test(w)).map(w=>w.length>5?w.slice(0,5):w));
+function corrMap(p,ans){
+  ans=ans||{};const G=p.acts.filter(a=>a.ty!=="ref"&&a.ty!=="out"&&a.blocks.some(b=>isList(b.ty))),C=p.corr.filter(c=>(c.prosa||[]).length).map(c=>({c,X:cProsa(c)}));
+  const its=a=>a.blocks.filter(b=>isList(b.ty)),txA=b=>{const A=ans[b.id]||{};return cPlano(String(A.ch||A.v||"").replace(/^[\s\S]*Oración corregida:/,""))};
+  const cita=(e,b)=>{const q=cPlano(e.q);return q.length>2&&!!txA(b)&&(" "+txA(b)+" ").includes(" "+q+" ")};
+  const viejo=(a,c)=>c.items.length===its(a).length&&c.items.every(b=>cVerd(b)&&!/^\S{1,2}\s*«/u.test(rtPlain(b.r).trim()));
+  const pts=(a,{c,X})=>{const w=cPal(a.raw||a.title),z=cPal(c.title.replace(/—[^—]*$/,"")),n=its(a).length;let s=0;for(const x of z)if(w.has(x))s+=1;s=s/Math.max(1,Math.min(w.size,z.size))*3;
+    if(cNorm(c.title)===cNorm(a.title))s+=3;
+    const m=c.title.match(/([\d.,]+)\s*(?:\/|de)\s*(\d+)/);if(m&&n>1)s+=+m[2]===n?1:-1.5;
+    for(const k in X.E){const e=X.E[k];if(!e.q)continue;if(n===1?cita(e,its(a)[0]):its(a).some(b=>cita(e,b)))s+=1.2}
+    return s};
+  // alineación en orden: cada grupo con su actividad, sin cruces
+  const n=G.length,m=C.length,S=G.map(a=>C.map(c=>pts(a,c))),D=Array.from({length:n+1},()=>new Float64Array(m+1));
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)D[i][j]=Math.max(D[i+1][j],D[i][j+1],S[i][j]>=1?S[i][j]+D[i+1][j+1]:0);
+  for(let i=0,j=0;i<n&&j<m;){if(S[i][j]>=1&&Math.abs(D[i][j]-S[i][j]-D[i+1][j+1])<1e-9){const a=G[i],{c,X}=C[j];i++;j++;
+      if(viejo(a,c)){a.verd=c.items.map(cVerd);
+        if(a.verd.length===1&&a.verd[0].v==="ok"){const t=a.verd[0].com;if(/[✗✘❌◐]/.test(t))Object.assign(a.verd[0],{v:/[✗✘❌]/.test(t)?"bad":"mid",com:"✓ "+t,prosa:1})}continue}
+      const I=its(a),V=I.map(()=>null),mk=(v,e)=>({v,fix:"",fx:v==="ok"?"":cFx(e.com||""),com:e.com||"",resp:e.resp||"",k:[],prosa:1});
+      const N=Object.keys(X.E).map(Number).sort((x,y)=>x-y);
+      if(I.length===1&&(N.length>1||N.some(x=>x>1)||/\/\s*(?:[2-9]|\d\d)\b/.test(c.title))){ // párrafo o texto: varias correcciones para un solo ítem
+        const F=N.filter(x=>X.E[x].v&&X.E[x].v!=="ok"),R=N.filter(x=>X.E[x].resp).map(x=>X.E[x].resp).join("\n");
+        if(F.length||R||N.length||X.todo)V[0]=Object.assign(mk(!F.length?"ok":F.some(x=>X.E[x].v==="bad")?"bad":"mid",{com:F.map(x=>x+". "+X.E[x].com).join("\n"),resp:R}),{fx:""});
+      }else{
+        const puesto=new Set();
+        for(const x of N){const e=X.E[x];let q=x-1;
+          if(e.q&&!(I[q]&&cita(e,I[q])&&!e.inc)){const h=I.map((b,y)=>cita(e,b)?y:-1).filter(y=>y>=0&&!X.E[y+1]);if(h.length===1)q=h[0];else if(e.inc)continue}else if(e.inc&&!e.q)continue;
+          if(!I[q]||puesto.has(q))continue;
+          if(e.v){V[q]=mk(e.v,e);puesto.add(q)}else if(e.resp){V[q]=mk("blanco",e);puesto.add(q)}else if(e.blanco)puesto.add(q)}
+        if(X.todo||X.resto)I.forEach((b,q)=>{if(!V[q]&&!puesto.has(q))V[q]=mk("ok",{})})}
+      if(V.some(Boolean))a.verd=V;continue}
+    if(D[i][j]===D[i+1][j])i++;else j++}
 }
 // Comparación por palabras (LCS): en la respuesta se subraya lo que sobra o está mal, ‸ marca lo que falta;
 // en la forma correcta se pinta de verde lo que cambió.
@@ -1743,9 +1802,9 @@ function cDiffHtml(ans,fix){
     k=e}
   return{a:cJoin(A),f:cJoin(F)}}
 function verdHtml(V,ans){
-  if(!V)return"";const mk={ok:"✓",mid:"◐",bad:"✗"}[V.v];
+  if(!V)return"";const mk={ok:"✓",mid:"◐",bad:"✗",blanco:"—"}[V.v];
   let fx="";if(V.fix){const d=ans&&ans.trim().length>2?cDiffHtml(ans,V.fix):null;fx=`<div class="tk-fix">✏️ ${d?d.f:esc(V.fix)}</div>`}
-  return `${fx}<div class="tk-com"><span class="tk-v">${mk}</span>🧑‍🏫 ${esc(V.com)||{ok:"Bien.",mid:"Casi.",bad:"Revisa esta."}[V.v]}</div>${V.k.length?`<div class="tk-sub">${V.k.map(blockHtml).join("")}</div>`:""}`}
+  return `${fx}<div class="tk-com"><span class="tk-v">${mk}</span>🧑‍🏫 ${esc(V.com)||{ok:"Bien.",mid:"Casi.",bad:"Revisa esta.",blanco:"Sin respuesta."}[V.v]}</div>${V.resp?`<div class="tk-com">💬 ${esc(V.resp)}</div>`:""}${V.k.length?`<div class="tk-sub">${V.k.map(blockHtml).join("")}</div>`:""}`}
 // Opciones para tocar: «… {a | b | c}» al final, o un hueco ___ con las opciones entre paréntesis y separadas por «/»
 // al final («___ three books. (There were / They were)»). Si ya había respuesta escrita (A.v), sigue como texto.
 function splitOpts(r,A){const s=rtPlain(r);let m=s.match(/\{([^{}]*\|[^{}]*)\}\s*$/),sep="|";
@@ -1823,11 +1882,14 @@ function startTimer(d,k){const t=tTm(d,k);if(t.since)return;pauseAll(d);t.since=
   if(fixed)tSave(true)})();
 // Parte nueva: el instructor agregó actividades a una sesión ya entregada (p. ej. «Parte 2 del día» en la misma página).
 // Hay actividad con ítems que ninguna entrega ni respuesta local tocó → se desbloquea sola para responderla.
-function parteNueva(d){const s=T.ses[d];if(!s||!entregasDe(d).length)return false;if((Date.now()-new Date(sDate(d)+"T12:00:00"))/864e5>3)return false;const A=T.ans[d]||{};
+// ids que ya fueron en alguna entrega (también los que quedaron en blanco): esos no son «parte nueva»
+const idsEntregados=d=>{const S=new Set();for(const e of entregasDe(d))for(const a of e.acts||[])for(const it of a.items||[])if(it.id)S.add(it.id);return S};
+function parteNueva(d){const s=T.ses[d];if(!s||!entregasDe(d).length)return false;if((Date.now()-new Date(sDate(d)+"T12:00:00"))/864e5>3)return false;const A=T.ans[d]||{},ya=idsEntregados(d);
   const bl=s.blocks||[],corte=bl.findIndex(b=>/^\s*(📤|🧭|🔍|🎮|📚|---)/u.test(rtPlain(b.r||[]))),pos=id=>bl.findIndex(b=>b.id===id);
-  return parseSession(s.blocks).acts.some(a=>a.ty!=="ref"&&a.ty!=="out"&&a.blocks&&a.blocks.length&&(corte<0||pos(a.blocks[0].id)<corte)&&!a.blocks.some(b=>{const x=A[b.id];return x&&(String(x.v||"").trim()||x.ch!=null)}))}
+  return parseSession(s.blocks).acts.some(a=>a.ty!=="ref"&&a.ty!=="out"&&a.blocks&&a.blocks.length&&(corte<0||pos(a.blocks[0].id)<corte)&&(ya.size?a.blocks.some(b=>isList(b.ty))&&!a.blocks.some(b=>ya.has(b.id)):!a.blocks.some(b=>{const x=A[b.id];return x&&(String(x.v||"").trim()||x.ch!=null)})))}
 // Al detectarla queda «pegada» (T.nueva) hasta entregar, para no bloquear a media respuesta
 const esNueva=d=>{if(T.nueva&&T.nueva[d]===1){delete T.nueva[d];T.edit[d]=false;if(parteNueva(d)){T.nueva[d]=2;T.edit[d]=true}tSave(true)} // marcas viejas (antes contaban la retroalimentación): se recalculan
+  if(T.nueva&&T.nueva[d]&&idsEntregados(d).size&&!parteNueva(d)){delete T.nueva[d];T.edit[d]=false;tSave(true)}
   if(!(T.nueva&&T.nueva[d])&&parteNueva(d)){T.nueva=T.nueva||{};T.nueva[d]=2;T.edit[d]=true}return !!(T.nueva&&T.nueva[d])&&entregasDe(d).length>0};
 const tLocked=d=>entregasDe(d).length>0&&!T.edit[d]&&!esNueva(d);
 /* ---------- Borradores: la tarea a medias se copia sola al otro dispositivo (y viceversa) ----------
@@ -1996,7 +2058,7 @@ let PROD=[];
 const nPal=x=>(String(x).trim().match(/\S+/g)||[]).length;
 function prodItemsOf(k){
   const s=T.ses[k];if(!s)return[];
-  const p=parseSession(s.blocks),out=[],D=sDate(k);corrMap(p);
+  const p=parseSession(s.blocks),out=[],D=sDate(k);corrMap(p,T.ans[k]);
   for(const a of p.acts){if(!a.verd)continue;let i=0;
     for(const b of a.blocks){if(!isList(b.ty))continue;const V=a.verd[i++];
       if(!V||V.v==="ok"||!V.fix||nPal(V.fix)<2)continue;
@@ -2124,11 +2186,12 @@ const tabsHtml=on=>""; // la navegación ahora es la barra de abajo (bnavPintar)
 const tabsHtmlViejo=on=>`<nav class="tabs" role="tablist"><button role="tab" aria-selected="${on==="juego"}" data-tk="tab-juego" class="${on==="juego"?"on":""}">🎮 Juego</button><button role="tab" aria-selected="${on==="estudio"}" data-tk="tab-estudio" class="${on==="estudio"?"on":""}">📝 Estudio</button></nav>`;
 const subTabs=on=>`<div class="seg esub"><button data-tk="sub-ses" class="${on==="ses"?"on":""}">Sesiones</button><button data-tk="ref" class="${on==="ref"?"on":""}">Referencia</button><button data-tk="mat" class="${on==="mat"?"on":""}">Materia</button><button data-tk="sim" class="${on==="sim"?"on":""}">Simulacros</button><button data-tk="tem" class="${on==="tem"?"on":""}">Temas</button><button data-tk="fallos" class="${on==="fallos"?"on":""}">Fallos</button></div>`;
 /* ❌ Fallos: junta los ítems que el instructor marcó ✗ o ◐ en «🔍 Corrección por consigna», con tu respuesta y la forma correcta */
-function fallosDe(k){const s=T.ses[k];if(!s)return[];const p=parseSession(s.blocks),out=[];corrMap(p);
+function fallosDe(k){const s=T.ses[k];if(!s)return[];const p=parseSession(s.blocks),out=[];corrMap(p,T.ans[k]);
   for(const a of p.acts){if(!a.verd)continue;let i=0;
-    for(const b of a.blocks){if(!isList(b.ty))continue;const V=a.verd[i++],A=(T.ans[k]||{})[b.id]||{};if(!V||V.v==="ok"&&!A.d)continue;
-      let fix=V.v==="ok"?"":V.fix,com=V.com;if(!fix&&com&&V.v!=="ok"){const m=com.match(/^([^.]{1,80})\.\s+(\S[\s\S]*)$/);if(m&&nPal(m[1])<=10){fix=m[1];com=m[2]}}
-      out.push({k,act:a.title,q:rtPlain(splitOpts(b.r||[]).r).trim(),tu:String(A.ch||A.v||"").trim(),fix,com,v:V.v,duda:A.d?(A.nt||"").trim()||"(sin nota)":""})}}
+    for(const b of a.blocks){if(!isList(b.ty))continue;const V=a.verd[i++],A=(T.ans[k]||{})[b.id]||{};if(!V||V.v==="ok"&&!A.d&&!V.resp||V.v==="blanco"&&!V.resp)continue;
+      let fix=V.v==="ok"?"":V.fix||V.fx||"",com=V.com;if(!fix&&com&&V.v!=="ok"&&!V.prosa){const m=com.match(/^([^.?!]{1,110}[.?!])\s+(\S[\s\S]*)$/);if(m&&nPal(m[1])<=16&&!/[áéíóúñ¿«]|\b(la|el|los|las|va|es|falta|con|pero)\b/i.test(m[1])){fix=m[1].replace(/\.$/,"");com=m[2]}}
+      const duda=A.d?(A.nt||"").trim()||"(sin nota)":"",sinF=x=>x.replace(/\s*Oración corregida:\s*_+\s*\(regla:\s*_+\)\s*$/i,"");
+      out.push({k,act:a.title,q:sinF(rtPlain(splitOpts(b.r||[]).r).trim()),tu:String(A.ch||A.v||"").replace(/^Corrige la oración:[\s\S]*?Oración corregida:\s*/i,"").replace(/\s*\(regla:\s*_+\)\s*$/i,"").trim(),fix,com:V.prosa||!duda?com:"",resp:V.prosa?V.resp:duda?com:"",v:V.v,duda})}}
   return out}
 function fallosTodos(dias){const lim=dias?today(new Date(Date.now()-dias*864e5)):"";return porFecha(Object.keys(T.ses)).filter(k=>!lim||sDate(k)>=lim).map(k=>({k,l:fallosDe(k)})).filter(x=>x.l.length)}
 function renderFallos(){const todo=T.fallosTodo,G=fallosTodos(todo?0:7),n=G.reduce((x,g)=>x+g.l.length,0);
@@ -2142,7 +2205,7 @@ function renderFallos(){const todo=T.fallosTodo,G=fallosTodos(todo?0:7),n=G.redu
       <div class="fq">${consHtml([{t:f.q}])}</div>
       ${f.tu?`<div class="ftu${f.v==="ok"?" bien":""}"><span class="fl">Tu respuesta${f.v==="ok"?" ✓":""}</span><span class="ftx">${esc(f.tu)}</span></div>`:""}${f.duda?`<div class="fduda"><span class="fl">❓ Tu duda</span>${esc(f.duda)}</div>`:""}
       ${f.fix?`<div class="ffix"><span class="fl">Correcto</span>${esc(f.fix)}</div>`:""}
-      ${f.com?(f.duda?`<div class="fresp"><span class="fl">Respuesta del instructor</span>${esc(f.com)}</div>`:`<div class="muted small">${esc(f.com)}</div>`):""}</div>`).join("")}`).join("")}
+      ${f.com?`<div class="muted small fcom">${esc(f.com)}</div>`:""}${f.resp?`<div class="fresp"><span class="fl">Respuesta del instructor</span>${esc(f.resp)}</div>`:""}</div>`).join("")}`).join("")}
   </div>`;window.scrollTo(0,0)}
 function renderSimLista(){
   const hoyF=today(),hechos=new Set((T.sims||[]).map(x=>x.examen)),fmtP=v=>typeof v==="number"?Math.round(v)+"%":"—";
@@ -2570,7 +2633,7 @@ function actHtml(d,a,locked){
     body+=blockHtml(b);
   }
   const t=tTm(d,a.key),lim=a.min?a.min*60000:0;
-  const vs=(a.verd||[]).filter(Boolean),cuenta=vs.length?`<span class="tag tk-cnt">${vs.filter(v=>v.v==="ok").length}/${vs.length} ✓</span>`:"";
+  const vs=(a.verd||[]).filter(v=>v&&!(v.prosa&&(a.verd.length===1||a.verd.some(x=>!x)))),cuenta=vs.length?`<span class="tag tk-cnt">${vs.filter(v=>v.v==="ok").length}/${vs.length} ✓</span>`:"";
   const timer=(isTask||(a.ty==="ref"&&a.min))&&!locked?`<span class="tk-timer ${t.since?"run":""} ${lim?"cd":""} ${lim&&tEl(t)>lim?"over":""}" data-tmr data-v="${a.key}" data-lim="${lim}" style="--p:${lim?Math.min(1,tEl(t)/lim).toFixed(3):0}" title="${lim?"Tiempo que queda (estimado del instructor)":"Tiempo en esta actividad"}"><span data-clock="${a.key}">${lim?(tEl(t)<=lim?"⏳ ":"+")+fmtMS(Math.abs(lim-tEl(t))):"⏱ "+fmtMS(tEl(t))}</span></span>`:"";
   const sug=a.min?`<span class="muted small">${a.ty==="mock"?"límite":"sugerido"} ${a.min} min</span>`:"";
   if(a.ty==="match"&&matchOpts(a).length)body=`<div class="tk-legend">${matchOpts(a).map(o=>`<span><b>${esc(o.k)}</b> ${esc(o.t)}</span>`).join("")}</div>`+body;
@@ -2589,7 +2652,7 @@ function hydrateFromEntrega(d){
 function renderTarea(keepScroll){
   const d=tDate,s=T.ses[d],y=window.scrollY;hydrateFromEntrega(d);
   if(!s){view="tareas";return renderTareas()}
-  const p=parseSession(s.blocks),locked=tLocked(d),ents=entregasDe(d),m=totalMin(d,p);corrMap(p);
+  const p=parseSession(s.blocks),locked=tLocked(d),ents=entregasDe(d),m=totalMin(d,p);corrMap(p,T.ans[d]);
   const dudas=Object.values(T.ans[d]||{}).filter(a=>a.d).length;
   // Por páginas: una actividad por página; la 📘 Consulta va en la misma página que la actividad que sigue
   const pags=[];let pend=[];
