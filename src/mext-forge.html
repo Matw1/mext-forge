@@ -533,7 +533,7 @@ html.fondo h3,html.fondo .foot{text-shadow:0 0 6px var(--bg),0 0 2px var(--bg)}
 button,.btn,.card,.lesson,.mode,.tk-opt,.lp-chip{transition:transform .16s cubic-bezier(.2,.8,.2,1),box-shadow .2s,background-color .2s,border-color .2s,opacity .2s}
 button:active:not(:disabled),.lesson:active,.mode:active{transform:scale(.97)}
 .pop{animation:aPop .32s cubic-bezier(.2,.8,.2,1)}
-.tk-timer.run{animation:aGlow 1.8s ease-in-out infinite}
+.tk-timer.run{animation:aGlow 1.8s ease-in-out infinite}.epagina:has(.tk-timer.run) .tk-timer:not(.run){opacity:.4}
 .lp-it{animation:aIn .4s cubic-bezier(.2,.8,.2,1) both}
 #lado{animation:aSlideL .35s cubic-bezier(.2,.8,.2,1)}
 #etoc{animation:aFade .5s .2s both}
@@ -2662,8 +2662,12 @@ function renderTarea(keepScroll){
   const A=T.ans[d]||{},escrito=a=>a.blocks.some(b=>{const x=A[b.id];return x&&(String(x.v||"").trim()||x.ch!=null||x.d)});
   pagMeta=pags.map(l=>{const m=l.find(a=>a.ty!=="ref")||l[0];return{t:(m.n||"")+" · "+m.title,ok:l.some(escrito)}});pagMeta.pi=pi;
   // cronómetro automático: corre el de la actividad de esta página; no se pausa a mano
-  {const act=(pags[pi]||[]).find(a=>a.ty!=="ref")||(pags[pi]||[]).find(a=>a.min);const hecha=a=>{const its=a.blocks.filter(b=>/list_item|to_do/.test(b.ty||""));return its.length&&its.every(b=>{const x=A[b.id];return x&&(String(x.v||"").trim()||x.ch!=null)})};
-   if(!locked&&!document.hidden&&act&&!tTm(d,act.key).since&&!hecha(act))startTimer(d,act.key)}
+  // en orden: primero la 📘 Consulta con minutos; pasa al ejercicio al tocar una pregunta o cuando la consulta llega a 0
+  {const pg=pags[pi]||[],tarea=pg.find(a=>a.ty!=="ref"),refs=pg.filter(a=>a.ty==="ref"&&a.min),lee=refs.find(a=>tEl(tTm(d,a.key))<a.min*60000);
+   const act=tarea?(tEl(tTm(d,tarea.key))>0?tarea:lee||tarea):lee||refs[refs.length-1];tPag={d,refs,tarea,hecha:false};const hecha=a=>{const its=a.blocks.filter(b=>/list_item|to_do/.test(b.ty||""));return its.length&&its.every(b=>{const x=A[b.id];return x&&(String(x.v||"").trim()||x.ch!=null)})};
+   tPag.hecha=!!tarea&&hecha(tarea);
+   if(!locked&&tPag.hecha){const k=Object.keys(T.tm[d]||{}).find(k=>T.tm[d][k].since);if(k&&k!==tarea.key){pauseAll(d);tSave()}} // ya respondida: no arranca nada, ni sigue el reloj de otra página
+   else if(!locked&&!document.hidden&&act&&!tTm(d,act.key).since)startTimer(d,act.key)}
   const nav=np>1?`<nav class="epag">${pi>0?'<button class="btn" data-tk="pag" data-v="-1">← Anterior</button>':"<span></span>"}<span></span>${pi<np-1?'<button class="btn tk-send" data-tk="pag" data-v="1">Siguiente →</button>':"<span></span>"}</nav>`:"";
   $("#app").innerHTML=`<div class="stack tk">
     <div class="row"><button class="icon-btn" data-tk="list" aria-label="Volver">←</button><div style="min-width:0"><b style="font-size:1.05rem">${sDate(d)===today()?"Hoy · ":""}${sDate(d)}</b><div class="muted small">${esc(s.title.replace(/^\S*\s*\d{4}-\d{2}-\d{2}\s*·?\s*/,""))}</div></div><span class="sp"></span><button class="btn" data-tk="refresh" title="Actualizar">↻</button></div>
@@ -2802,8 +2806,15 @@ document.addEventListener("click",e=>{
   else if(k==="copy"){addItemTime();const e2=buildEntrega(d);if(entregasDe(d).length&&tLocked(d))e2.n=entregasDe(d).length;
     copyText(entregaMd(e2)).then(ok=>toast(ok?"📋 Respuestas copiadas: pégalas en el chat del instructor":"No se pudo copiar"))}
 });
+let tPag=null;
+// la consulta llegó a 0: sigue la siguiente consulta de la página o el ejercicio
+function tSigue(){if(!tPag||tPag.d!==tDate||tPag.hecha)return;const i=tPag.refs.findIndex(a=>tTm(tDate,a.key).since);if(i<0||tEl(tTm(tDate,tPag.refs[i].key))<tPag.refs[i].min*60000)return;
+  const n=tPag.refs.find(a=>tEl(tTm(tDate,a.key))<a.min*60000)||tPag.tarea;if(n)startTimer(tDate,n.key)}
+// tocar una pregunta mientras corre la consulta: pasa al ejercicio
+document.addEventListener("click",e=>{if(view!=="tarea"||!tPag||tPag.hecha||tLocked(tDate))return;const it=e.target.closest&&e.target.closest(".tk-item[data-act-key]");
+  if(it&&tPag.refs.some(a=>tTm(tDate,a.key).since)){startTimer(tDate,it.dataset.actKey);updTimers()}});
 function updTimers(){
-  if(view!=="tarea")return;
+  if(view!=="tarea")return;tSigue();
   document.querySelectorAll("[data-tmr]").forEach(b=>{const t=tTm(tDate,b.dataset.v),lim=+b.dataset.lim,el=b.querySelector("[data-clock]");
     b.classList.toggle("run",!!t.since);
     if(lim){const left=lim-tEl(t);el.textContent=(left>=0?"⏳ ":"+")+fmtMS(Math.abs(left));b.classList.toggle("over",left<0);b.style.setProperty("--p",Math.min(1,tEl(t)/lim).toFixed(3))}
